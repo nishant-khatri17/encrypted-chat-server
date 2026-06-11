@@ -1,50 +1,58 @@
-# 🔐 Encrypted Async CLI Chat System
+# 🔐 encrypted-chat-server
 
-> A production-style, multi-client encrypted chat system built in **C++17** using POSIX TCP sockets, `select()`-based async I/O, and **AES-256-CBC** encryption via OpenSSL.
+> A **production-style, multi-client encrypted chat server** written in **C++17** — built from scratch using raw POSIX TCP sockets, a `select()`-based async I/O event loop, and **AES-256-CBC** encryption via OpenSSL.
 
-![C++17](https://img.shields.io/badge/C%2B%2B-17-blue)
-![OpenSSL](https://img.shields.io/badge/Encryption-AES--256--CBC-green)
-![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20WSL-lightgrey)
-![Build](https://img.shields.io/badge/Build-GNU%20Make-yellow)
+<p align="center">
+  <img src="https://img.shields.io/badge/Language-C%2B%2B17-blue?style=for-the-badge&logo=c%2B%2B" />
+  <img src="https://img.shields.io/badge/Encryption-AES--256--CBC-green?style=for-the-badge&logo=openssl" />
+  <img src="https://img.shields.io/badge/I%2FO%20Model-select()-orange?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20macOS-lightgrey?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/Build-GNU%20Make-yellow?style=for-the-badge" />
+</p>
 
 ---
 
-## 📌 Overview
+## ✨ What This Is
 
-This project demonstrates core systems programming concepts relevant to operating systems and computer networks:
+This project is a fully functional **terminal-based chat system** that demonstrates deep systems programming and OS fundamentals:
+
+- **Server** — single-threaded, handles unlimited clients via `select()` I/O multiplexing (no thread-per-client)
+- **Client** — dual-threaded: one thread reads stdin, one receives messages from the server concurrently
+- **Encryption** — every byte on the wire is AES-256-CBC encrypted before transmission; nothing travels in plaintext
+- **Protocol** — custom length-prefixed, pipe-delimited wire format over TCP
+
+---
+
+## 🧠 OS & Systems Concepts Demonstrated
 
 | Concept | Implementation |
-|---------|---------------|
-| Socket Programming | POSIX TCP: `socket()`, `bind()`, `listen()`, `accept()`, `connect()`, `send()`, `recv()` |
-| Async I/O | `select()` single-threaded event loop on server |
-| Concurrency | Client uses two threads (input + receiver) |
-| Encryption | AES-256-CBC via OpenSSL EVP API |
-| Client-Server Architecture | One server, unlimited concurrent clients |
-| Linux Systems Programming | POSIX signals, fd_set, ANSI terminal control |
+|---|---|
+| **I/O Multiplexing** | `select()` event loop — one thread manages all connected sockets via `fd_set` |
+| **TCP Socket Programming** | `socket()`, `bind()`, `listen()`, `accept()`, `connect()`, `send()`, `recv()` |
+| **TCP Stream Framing** | 4-byte big-endian length prefix solves TCP's stream boundary problem |
+| **Multi-threading** | `std::thread` + `std::atomic<bool>` for safe cross-thread signalling |
+| **Signal Handling** | `SIGINT`/`SIGTERM` → graceful shutdown; `SIGPIPE` → suppressed on client |
+| **AES-256-CBC Encryption** | OpenSSL EVP API with SHA-256 key derivation; RAII context management |
+| **RAII** | `unique_ptr<EVP_CIPHER_CTX>` with custom deleter — zero OpenSSL memory leaks |
+| **`SO_REUSEADDR`** | Enables instant server restart without `TIME_WAIT` port blocking |
+| **`getaddrinfo()`** | Client resolves hostnames and IPs — not just hardcoded addresses |
 
 ---
 
 ## 🗂 Project Structure
 
 ```
-os_project/
+encrypted-chat-server/
 ├── common/
-│   ├── encryption.h      # AES-256-CBC API
-│   ├── encryption.cpp    # OpenSSL EVP implementation
-│   ├── protocol.h        # Message types + framing API
-│   └── protocol.cpp      # Serialize / parse / send / recv
+│   ├── encryption.h / .cpp   ← AES-256-CBC via OpenSSL EVP API
+│   └── protocol.h / .cpp     ← framing, serialization, send/recv
 ├── server/
-│   ├── server.h          # ChatServer class
-│   ├── server.cpp        # select() event loop + main()
-│   ├── client_manager.h  # ClientInfo + ClientManager
-│   ├── client_manager.cpp
-│   ├── room_manager.h    # RoomManager class
-│   └── room_manager.cpp
+│   ├── server.h / .cpp       ← select() event loop + command dispatch
+│   ├── client_manager.h/.cpp ← O(1) client registry (fd ↔ username)
+│   └── room_manager.h / .cpp ← auto-lifecycle chat rooms
 ├── client/
-│   ├── client.h          # ChatClient class
-│   └── client.cpp        # Dual-threaded client + main()
-├── Makefile
-└── README.md
+│   └── client.h / .cpp       ← dual-threaded client + input loop
+└── Makefile                  ← cross-platform build (Linux + macOS)
 ```
 
 ---
@@ -53,208 +61,180 @@ os_project/
 
 ### Prerequisites
 
-**Linux / WSL (Ubuntu/Debian):**
-```bash
-sudo apt-get update
-sudo apt-get install g++ make libssl-dev
-```
-
 **macOS:**
 ```bash
 brew install openssl
-# Makefile auto-detects Homebrew OpenSSL paths
+# Makefile auto-detects Homebrew OpenSSL — nothing else needed
+```
+
+**Linux / WSL (Ubuntu/Debian):**
+```bash
+sudo apt-get install g++ make libssl-dev
 ```
 
 ### Build
 
 ```bash
-cd os_project
+git clone https://github.com/nishant-khatri17/encrypted-chat-server.git
+cd encrypted-chat-server
 make all
-# Output: bin/server  and  bin/client
+# → bin/server  and  bin/client
 ```
 
 ### Run
 
-**Terminal 1 — Start the server:**
-```bash
-./bin/server 8080
-```
+Open **3 terminals**:
 
-**Terminal 2 — Connect as alice:**
 ```bash
-./bin/client 127.0.0.1 8080 alice
-```
-
-**Terminal 3 — Connect as bob:**
-```bash
-./bin/client 127.0.0.1 8080 bob
-```
-
-Or use the Makefile shortcuts:
-```bash
+# Terminal 1 — start the server
 make run-server
+
+# Terminal 2 — connect as alice
 make run-client CLIENT_USER=alice
+
+# Terminal 3 — connect as bob
 make run-client CLIENT_USER=bob
 ```
 
+Or run manually:
+```bash
+./bin/server 9090
+./bin/client 127.0.0.1 9090 alice
+./bin/client 127.0.0.1 9090 bob
+```
+
 ---
 
-## 🖥 CLI Commands
+## 💬 Commands
 
 | Command | Description |
-|---------|-------------|
-| `/help` | Show all available commands |
-| `/list` | List all online users |
+|---|---|
+| `<message>` | Broadcast to global chat (or current room if in one) |
+| `/list` | Show all online users |
 | `/rooms` | List all active chat rooms |
-| `/join <room>` | Join (or create) a chat room |
+| `/join <room>` | Join (or create) a named chat room |
 | `/leave` | Leave the current room |
-| `/msg <user> <text>` | Send a private message |
-| `/quit` | Disconnect from server |
-| `<any text>` | Broadcast message (global or to current room) |
+| `/msg <user> <text>` | Send an encrypted private message |
+| `/help` | Show command reference |
+| `/quit` | Disconnect gracefully |
 
 ---
 
-## 📡 Protocol Specification
-
-### Wire Format
-
-All messages use **length-prefixed framing** to solve TCP's stream boundary problem:
+## 📡 Wire Protocol
 
 ```
-┌──────────────────┬───────────────────────────────────────┐
-│  4-byte length   │   Encrypted payload (AES-256-CBC)     │
-│  (big-endian,    │   Decrypted form: TYPE|field1|field2  │
-│  unencrypted)    │                                       │
-└──────────────────┴───────────────────────────────────────┘
+┌──────────────────────┬─────────────────────────────────────────┐
+│   4-byte length      │   AES-256-CBC encrypted payload         │
+│   (big-endian,       │   Decrypted form: TYPE|field1|field2    │
+│    unencrypted)      │                                         │
+└──────────────────────┴─────────────────────────────────────────┘
 ```
 
-### Message Types (pipe-delimited after decryption)
-
-| Type | Format | Direction |
-|------|--------|-----------|
-| `LOGIN` | `LOGIN\|<username>` | C → S |
-| `LOGIN_OK` | `LOGIN_OK\|<username>` | S → C |
-| `LOGIN_FAIL` | `LOGIN_FAIL\|<reason>` | S → C |
-| `MSG` | `MSG\|<sender>\|<text>` | Both |
-| `PRIVATE` | `PRIVATE\|<sender>\|<target>\|<text>` | Both |
-| `JOIN` | `JOIN\|<room>` | C → S |
-| `LEAVE` | `LEAVE` | C → S |
-| `ROOMS` | `ROOMS` | C → S |
-| `ROOM_LIST` | `ROOM_LIST\|<r1>,<r2>,...` | S → C |
-| `LIST` | `LIST` | C → S |
-| `USER_LIST` | `USER_LIST\|<u1>,<u2>,...` | S → C |
-| `SYSTEM` | `SYSTEM\|<info>` | S → C |
-| `QUIT` | `QUIT\|<username>` | C → S |
+Example decrypted messages:
+```
+LOGIN|alice
+LOGIN_OK|alice
+MSG|alice|Hello everyone!
+PRIVATE|alice|bob|Hey, this is encrypted
+JOIN|general
+ROOM_LIST|general(3),random(1)
+SYSTEM|🟢 bob has joined the chat!
+```
 
 ---
 
-## 🏗 Architecture Deep Dive
+## 🏗 Architecture
 
 ### Server — `select()` Event Loop
 
 ```
-Server starts:
-  1. socket()  — create listener socket
-  2. setsockopt(SO_REUSEADDR) — allow port reuse after restart
-  3. bind()    — bind to 0.0.0.0:PORT
-  4. listen()  — mark socket as passive (backlog=10)
-  5. FD_SET(listener, master_set)
-  
-Main loop:
-  read_fds = copy of master_set        ← select() modifies in-place
-  select(fd_max+1, &read_fds, ...)     ← blocks until activity
-  
+1. socket() → bind() → listen()        (setup)
+2. FD_SET(listener_fd, master_set)
+
+loop:
+  read_fds = copy(master_set)           ← select() needs a fresh copy each iteration
+  select(fd_max+1, &read_fds, ...)      ← blocks until any fd is readable
+
   for fd in 0..fd_max:
-    if fd not in read_fds: skip
-    if fd == listener:
-      accept() new client → add to master_set
-    else:
-      recv_message(fd) → decrypt → parse → dispatch()
-      if disconnected: close(fd), FD_CLR(fd, master_set)
+    if fd == listener → accept() new client, add to master_set
+    else              → recvMessage(fd) → decrypt → parse → dispatch()
+    if disconnect     → close(fd), FD_CLR(fd, master_set), recalc fd_max
 ```
 
-**Why `select()` and not threads?**
-- A thread-per-client model breaks at scale (OS thread limits, context-switch overhead)
-- `select()` lets one thread manage all clients via I/O readiness notifications
-- `epoll()` (Linux) and `kqueue` (macOS) are modern successors — O(1) vs O(n)
+**Why `select()` over thread-per-client?**  
+Each OS thread costs ~1–8 MB of stack + context-switch overhead. `select()` handles all clients in one thread using readiness notifications. For 10k+ clients, `epoll()` (Linux) is the production upgrade — O(1) per event vs `select()`'s O(n).
 
 ### Client — Dual-Thread Model
 
 ```
-Main Thread              │  Background Thread
-─────────────────────────┼──────────────────────────
-Read stdin line          │  recv_message(sock_fd)
-Parse /command or text   │  Decrypt + parse
-sendMessage(sock_fd)     │  Print colored output
-Print own echo           │  Re-print input prompt
-                         │  (loops forever until disconnect)
+Main Thread (stdin)          │   Receiver Thread (socket)
+─────────────────────────────┼──────────────────────────────
+getline(cin, line)           │   recvMessage(sock_fd)
+parse /command or text       │   decrypt + parse message
+sendMessage(sock_fd, ...)    │   print with ANSI colors
+echo own message locally     │   reprint input prompt
+                             │   (loops until disconnect)
 ```
 
-`std::atomic<bool> running_` ensures the receiver thread stops cleanly when `/quit` is issued.
+`std::atomic<bool> running_` ensures safe termination across threads — no mutex needed because the two threads never write to the same resource simultaneously.
 
-### Encryption — AES-256-CBC
+### Encryption Pipeline
 
 ```
-Plaintext: "MSG|alice|Hello Bob!"
+Plaintext:  "MSG|alice|Hello Bob!"
      │
-     ▼  encryptMessage()
-     │  Key = SHA256("EncryptedChat_SecretKey_2024_v1!")  = 32 bytes
-     │  IV  = MD5("EncryptedChat_SecretKey_2024_v1!")    = 16 bytes
-     │  Algorithm: AES-256-CBC with PKCS7 padding
+     ▼  Key = SHA256(SHARED_PASSPHRASE)   →  32 bytes
+        IV  = SHA256("IV:" + PASSPHRASE)  →  first 16 bytes
+        Algorithm: AES-256-CBC + PKCS7 padding (via OpenSSL EVP)
+     │
      ▼
-Ciphertext: binary blob (variable length, multiple of 16 bytes)
+Ciphertext: binary blob (multiple of 16 bytes)
      │
-     ▼  4-byte length header prepended
-     ▼  sent over TCP
+     ▼  prepend 4-byte big-endian length
+     ▼  send over TCP
 ```
 
-> **Security note:** This demo uses a hardcoded shared passphrase. In production, use TLS (OpenSSL's `SSL_CTX`) or implement Diffie-Hellman key exchange so each session has a unique key.
+> **Security note:** This project uses a hardcoded shared passphrase for demonstration. A production system would use TLS (`SSL_CTX`) or Diffie-Hellman key exchange for per-session keys and a random per-message IV.
 
 ---
 
-## 📟 Example Terminal Sessions
+## 🖥 Example Output
 
-### Server Output
+**Server:**
 ```
 ╔══════════════════════════════════════╗
 ║   Encrypted Async Chat Server v1.0   ║
 ╚══════════════════════════════════════╝
-[SERVER] Listening on port 8080
+[SERVER] Listening on port 9090
 
-[2024-01-15 10:30:01] Server started on port 8080
-[+] New connection: fd=4 from 127.0.0.1:54321
+[+] New connection: fd=4 from 127.0.0.1:54110
 [LOGIN] alice (fd=4)
-[+] New connection: fd=5 from 127.0.0.1:54322
+[+] New connection: fd=5 from 127.0.0.1:54111
 [LOGIN] bob (fd=5)
-[MSG] alice: Hello Bob!
-[PM] alice → bob: Hey, want to join a room?
+[MSG] alice: Hey everyone!
+[PM] alice → bob: private message here
 [JOIN] bob → room:general
 [JOIN] alice → room:general
-[ROOM:general] alice: This message is room-only
+[ROOM:general] alice: room-only message
 [-] bob disconnected
 ```
 
-### Client Output (alice)
+**Client (alice):**
 ```
   ╔═══════════════════════════════════════════╗
   ║    Encrypted Async Chat Client v1.0       ║
-  ║    AES-256-CBC  •  TCP  •  select()        ║
+  ║    AES-256-CBC  •  TCP  •  select()       ║
   ╚═══════════════════════════════════════════╝
 
-  Type /help to see available commands.
-
-alice> Hello everyone!
-  [You] Hello everyone!
+alice> Hey everyone!
+  [You] Hey everyone!
   [SERVER] 🟢 bob has joined the chat!
-alice> /msg bob Hey Bob, private message!
-  [PM → bob] Hey Bob, private message!
+alice> /msg bob hey bob, this is private!
+  [PM → bob] hey bob, this is private!
 alice> /join general
   [SERVER] You joined room: general (2 members)
-[general] alice> This is a room message
-  [You] This is a room message
-[general] alice> /rooms
-  ── Active Rooms ──
-    # general(2)
+[general] alice> only room members see this
+  [You] only room members see this
 [general] alice> /leave
   [SERVER] You left room: general
 alice> /quit
@@ -263,81 +243,21 @@ alice> /quit
 
 ---
 
-## 🧩 Module Explanations
-
-### `common/encryption.{h,cpp}`
-Wraps OpenSSL's EVP (envelope) API. Uses RAII (`std::unique_ptr` with custom deleter) to prevent `EVP_CIPHER_CTX` leaks. `deriveKey()` uses SHA-256 and `deriveIV()` uses MD5 to produce fixed-size binary keys from a human-readable passphrase.
-
-### `common/protocol.{h,cpp}`
-Defines `MessageType` enum, `Message` struct, and all network I/O functions. `sendRaw()` handles the full pipeline: serialize → encrypt → prepend 4-byte length → send in a loop. `recvMessage()` reverses this: read header → read payload → decrypt → parse.
-
-### `server/client_manager.{h,cpp}`
-Dual-indexed storage: `unordered_map<int, ClientInfo>` by fd and `unordered_map<string, int>` by username. Both lookups are O(1). `setUsername()` atomically updates both maps and marks the client authenticated.
-
-### `server/room_manager.{h,cpp}`
-Manages `unordered_map<string, set<int>>` (room → set of fds). `forEachMember()` takes a lambda, making broadcasting clean: `room_mgr_.forEachMember(room, [&](int fd){ sendMessage(fd, ...); })`. Empty rooms auto-delete.
-
-### `server/server.{h,cpp}`
-The heart of the system. `run()` contains the `select()` event loop. `dispatch()` routes parsed messages to typed handlers. `disconnectClient()` atomically closes the fd, removes it from `fd_set`, `ClientManager`, and `RoomManager`, and recalculates `fd_max_`.
-
-### `client/client.{h,cpp}`
-`connectToServer()` uses `getaddrinfo()` (supports hostnames, not just IPs). `startReceiver()` launches a `std::thread` that loops on `recvMessage()`. The input loop uses `\r\033[K` (ANSI escape) to erase the prompt line before printing incoming messages, then reprints the prompt — this prevents interleaved display corruption.
-
----
-
-## 🏗 Build Reference
+## 🛠 Makefile Reference
 
 ```bash
-make all                              # build both binaries
-make server                           # server only
-make client                           # client only
-make clean                            # remove bin/ and logs
-make run-server SERVER_PORT=9090      # custom port
-make run-client CLIENT_HOST=10.0.0.1 CLIENT_PORT=9090 CLIENT_USER=charlie
+make all                                          # build server + client
+make server                                       # server binary only
+make client                                       # client binary only
+make clean                                        # remove bin/ and logs
+make run-server SERVER_PORT=9090                  # start server on custom port
+make run-client CLIENT_HOST=10.0.0.1 \
+                CLIENT_PORT=9090 \
+                CLIENT_USER=charlie               # connect with custom args
 ```
 
 ---
 
-## 🔮 Future Improvements
+## 📄 License
 
-| Feature | Description |
-|---------|-------------|
-| **epoll() backend** | Replace `select()` with `epoll_create()` + `epoll_wait()` for O(1) scalability to 10,000+ clients |
-| **TLS** | Replace manual AES with OpenSSL's `SSL_CTX`/`SSL_accept()` — forward secrecy via DH |
-| **Persistent History** | Log room messages to SQLite; replay last N messages on join |
-| **File Transfer** | Add `FILE_INIT\|filename\|size` + `FILE_CHUNK\|base64data` protocol messages |
-| **Heartbeat / Ping** | `PING` / `PONG` messages with 30s timeout; auto-disconnect dead clients |
-| **Rate Limiting** | Token bucket per client fd; reject messages if > N/second |
-| **Admin Commands** | `/kick <user>` `/ban <ip>` `/broadcast <message>` — gated behind a privileged username |
-| **Message History** | Append `[HISTORY]` prefixed messages on room join |
-| **Multithreaded Server** | Thread pool (e.g., N=CPU threads) + lock-free queue for high throughput |
-
----
-
-## 💼 Resume Description
-
-**Encrypted Async CLI Chat System** | C++17, OpenSSL, POSIX Sockets | *Systems Programming Project*
-- Engineered a multi-client encrypted chat system using POSIX TCP sockets and a `select()`-based single-threaded async I/O event loop, eliminating the overhead of one-thread-per-client concurrency
-- Implemented AES-256-CBC end-to-end encryption via OpenSSL EVP API; all messages are encrypted before transmission and decrypted on receipt using key derivation (SHA-256/MD5) from a shared passphrase
-- Designed a length-prefixed binary framing protocol over TCP to reliably delimit message boundaries in a stream-oriented transport
-- Built modular C++ components: `ClientManager` (dual-indexed O(1) lookups), `RoomManager` (scoped chat rooms with auto-cleanup), and a dual-threaded client (concurrent stdin input + socket receiver threads)
-- Implemented full feature set: user authentication, broadcast/private messaging, dynamic chat rooms, ANSI-colored CLI, graceful disconnect handling, and file-based server event logging
-
----
-
-## 🎤 Interview Questions & Answers
-
-**Q: Why did you use `select()` instead of creating one thread per client?**
-> A: Thread-per-client doesn't scale — each thread uses ~1-8 MB of stack and creates context-switch overhead. `select()` lets one thread handle hundreds of clients by registering all sockets in a bit-mask (`fd_set`) and having the OS notify us when any socket has data ready. For even better scalability, `epoll()` (Linux) is O(1) per event vs `select()`'s O(n) scan.
-
-**Q: How does your encryption prevent replay attacks?**
-> A: In this demo, it doesn't — the same static IV means identical plaintexts produce identical ciphertexts. A production system would use a random IV per message (prepended to the ciphertext) or switch to AES-GCM which provides both encryption and authentication.
-
-**Q: What is the TCP framing problem and how did you solve it?**
-> A: TCP is a byte-stream protocol with no concept of message boundaries. If you `send("hello")` followed by `send("world")`, the receiver might get `"helloworld"` in one `recv()` or `"hel"` + `"loworld"` in two. I solved this with a 4-byte length-prefix header: every message is prefixed with its encrypted length, and the receiver reads exactly that many bytes before decrypting.
-
-**Q: How do the two client threads avoid race conditions?**
-> A: The receiver thread only reads from the socket; the input thread only writes to it. Linux/macOS sockets are half-duplex safe for concurrent send/recv from different threads. The shared `running_` flag uses `std::atomic<bool>` for lock-free cross-thread visibility. No mutex is needed because there's no shared mutable state between the two threads.
-
-**Q: What does `SO_REUSEADDR` do?**
-> A: Without it, if you restart the server quickly after stopping it, `bind()` fails because the port is in `TIME_WAIT` state (the OS holds it for up to 60 seconds to absorb delayed packets from the old connection). `SO_REUSEADDR` allows binding to a port in this state, enabling immediate server restart during development.
+MIT — free to use, study, and extend.
